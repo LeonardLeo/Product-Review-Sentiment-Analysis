@@ -42,4 +42,23 @@ class Tests(unittest.TestCase):
         r = length_breakdown(["short"]*30+["word "*40]*29,[True]*59,[.9]*59,.5)
         self.assertEqual(len(r),1)
         self.assertEqual(r[0]["reviews"],30)
+    def test_report_payload_and_count_reconciliation(self):
+        from sentiment_report import report_data, render
+        from triage import triage
+        point = triage([True,False],[.8,.2],.5)
+        diag = {"point":point,"intervals":{"precision":None,"recall":None,"workload_fraction":None}}
+        metrics = {"selected":"majority","test_rows":2,"train_rows":3,"test_customers":2,
+                   "data":{"source_rows":5,"eligible_rows":5,"source_product_parents":1},
+                   "training_cv":{"majority":{"mean_macro_f1":.5}},
+                   "results":{"majority":{"macro_f1":.5,"accuracy":.5,"complaint_triage":{
+                       "default":diag,"training_selected":diag,"threshold_sweep":[point],"review_length":[]}}}}
+        d = report_data(metrics)
+        self.assertEqual(len(d["sweep"]),1)
+        self.assertEqual(d["sweep"][0]["flagged"],1)
+        html = render(metrics)
+        self.assertIn('id="threshold"',html)
+        self.assertNotIn("__METRICS__",html)
+        self.assertNotIn("customer_id",html)
+        metrics["test_rows"]=3
+        with self.assertRaises(ValueError): report_data(metrics)
 if __name__=="__main__":unittest.main()

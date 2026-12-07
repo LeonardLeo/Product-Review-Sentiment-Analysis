@@ -1,0 +1,40 @@
+"""Exercise the generated report on desktop and mobile without network access."""
+import json
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+def check():
+    root=Path("results").resolve()
+    metrics=json.loads((root/"metrics.json").read_text())
+    triage=metrics["results"][metrics["selected"]]["complaint_triage"]
+    with sync_playwright() as p:
+        browser=p.chromium.launch()
+        for name,viewport in [("desktop",{"width":1366,"height":900}),("mobile",{"width":390,"height":844})]:
+            page=browser.new_page(viewport=viewport,device_scale_factor=1)
+            errors=[]
+            page.on("pageerror",lambda error:errors.append(str(error)))
+            page.route("http**/*",lambda route:route.abort())
+            page.goto((root/"report.html").as_uri())
+            assert page.locator("#overview-stats .stat").count()==4
+            for tab in ("overview","triage","cohorts","method"):
+                page.locator(f'[data-tab="{tab}"]').click()
+                assert page.locator(f"#{tab}").is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (name,tab)
+                if tab=="triage":
+                    for button,key in [("default","default"),("tuned","training_selected")]:
+                        page.locator("#"+button).click()
+                        expected=triage[key]["point"]
+                        assert page.locator("#threshold-value").inner_text()==f'{expected["threshold"]:.3f}'
+                        assert page.locator("#triage-stats strong").first.inner_text()==f'{expected["flagged"]:,}'
+                    page.locator("#threshold").focus()
+                    page.keyboard.press("End")
+                    assert page.locator("#threshold-value").inner_text()=="1.000"
+                    assert page.locator("#triage-stats strong").first.inner_text()=="0"
+                    page.locator("#tuned").click()
+                page.screenshot(path=str(root/f"report_{name}_{tab}.png"),full_page=True)
+            assert not errors, errors
+            page.close()
+        browser.close()
+    print("Desktop and mobile report checks passed")
+if __name__=="__main__":
+    check()
