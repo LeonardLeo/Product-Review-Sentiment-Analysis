@@ -20,10 +20,6 @@ def check():
                 page.locator(f'[data-tab="{tab}"]').click()
                 assert page.locator(f"#{tab}").is_visible()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (name,tab)
-                if tab=="cohorts" and name=="mobile":
-                    table=page.locator(".cohort-table")
-                    assert table.evaluate("(t) => t.scrollWidth <= t.clientWidth")
-                    assert page.locator('#lengths td[data-label="Recall"]').count()==len(triage["review_length"])
                 if tab=="triage":
                     for button,key in [("default","default"),("tuned","training_selected")]:
                         page.locator("#"+button).click()

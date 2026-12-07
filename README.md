@@ -59,7 +59,7 @@ python sentiment_report.py
 
 Open `results/report.html` in a browser. The report works offline and offers model comparisons, an interactive threshold explorer, review-length diagnostics and customer-bootstrap confidence intervals. The threshold explorer describes held-out results; it does not select a production operating threshold or classify new text.
 
-The analysis also produces five figures and an aggregate metrics JSON file in `results/`. The [completed evaluation workflow](https://github.com/LeonardLeo/Product-Review-Sentiment-Analysis/actions/runs/47894938674) passed nine automated tests and desktop and mobile browser checks. The screenshots above were generated during that run.
+The analysis also produces five figures and an aggregate metrics JSON file in `results/`. The [completed evaluation workflow](https://github.com/LeonardLeo/Product-Review-Sentiment-Analysis/actions/runs/47887947016) passed nine automated tests and desktop and mobile browser checks. The screenshots above were generated during that run.
 
 ## Data and methodology
 
