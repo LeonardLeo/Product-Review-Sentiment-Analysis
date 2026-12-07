@@ -2,7 +2,7 @@
 
 Repository name: Product-Review-Sentiment-Analysis
 
-Description: Rating-derived product review sentiment classification using text-only TF-IDF models, product-disjoint evaluation, duplicate-aware preprocessing and class-level error analysis.
+Description: Rating-derived product review sentiment classification using text-only TF-IDF models, customer-disjoint evaluation, duplicate-aware preprocessing and class-level error analysis.
 
 Website: Leave blank.
 

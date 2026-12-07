@@ -1,4 +1,4 @@
-name: Validate product-disjoint sentiment analysis
+name: Validate customer-disjoint sentiment analysis
 on:
   push:
     branches: [main, 'portfolio/**']
