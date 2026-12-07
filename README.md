@@ -1,59 +1,34 @@
 # Product Review Sentiment Analysis
 
-This project examines whether customer reviews can be classified as positive or negative using the review text alone. Four models are compared using Amazon product reviews, with particular attention paid to how well each model identifies negative feedback.
+Can review text identify dissatisfied customers without relying on their star rating at prediction time? This project compares four text classifiers and examines how their decisions would affect a customer service team's review workload.
 
-## Dataset
+The analysis uses 30,846 reviews from the supplied dataset. After removing neutral ratings, blank reviews and duplicated or conflicting texts, 25,228 reviews remain. Entire customer groups are held out from training.
 
-The source file contains 30,846 reviews covering 21 product identifiers within one product family. Reviews with one or two stars are treated as negative, while four and five stars are treated as positive. Three-star reviews are excluded.
+## Results
 
-| Data preparation | Reviews |
+The word and character TF-IDF logistic regression model led the training cross-validation comparison. On 6,307 held-out reviews, it achieved 93.37% accuracy and a macro F1 of 0.855.
+
+| Model | Held-out macro F1 |
 | --- | ---: |
-| Original records | 30,846 |
-| Excluded before duplicate checks | 2,220 |
-| Conflicting labels for identical text | 1,583 |
-| Remaining duplicate text records | 1,815 |
-| Records used for modelling | 25,228 |
-| Positive reviews | 22,384 |
-| Negative reviews | 2,844 |
+| Majority baseline | 0.470 |
+| Multinomial naive Bayes | 0.606 |
+| Balanced word logistic regression | 0.845 |
+| Word and character logistic regression | 0.855 |
 
-HTML formatting is removed and URLs and email addresses are masked. Negation and punctuation are retained. The models use only the review body; ratings, customer IDs and other metadata are excluded from the input features.
+Accuracy alone is insufficient here: the majority baseline achieves 88.81% accuracy without detecting a single negative review.
 
-## Model evaluation
+### Complaint prioritisation
 
-The data is split by customer, with 18,921 reviews used for training and 6,307 held out for testing. Model selection uses three grouped training folds and macro F1, which gives equal weight to the two sentiment classes.
+At the default threshold, the selected model detects 619 of 706 negative reviews and flags 331 positive reviews. A threshold of 0.675, selected using training-only out-of-fold predictions, reduces the number of flagged reviews from 950 to 728. It detects 554 negative reviews instead of 619.
 
-| Model | Accuracy | Macro F1 | Negative review recall |
-| --- | ---: | ---: | ---: |
-| Majority baseline | 88.81% | 0.470 | 0.00% |
-| Multinomial naive Bayes | 90.39% | 0.606 | 15.30% |
-| Balanced word logistic regression | 92.79% | 0.845 | 87.96% |
-| Word and character logistic regression | 93.37% | 0.855 | 87.68% |
-
-![Macro F1 comparison on held-out reviews](docs/results/model_comparison.jpg)
-
-The combined word and character model had the highest mean macro F1 across the training folds. On the test set, it correctly identified 619 of 706 negative reviews. It also incorrectly flagged 331 positive reviews.
-
-![Confusion matrix for the selected model](docs/results/confusion_matrix.jpg)
-
-## Prioritising negative feedback
-
-A business reviewing complaints may prefer to adjust the decision threshold rather than treat every predicted negative review as a priority. The threshold of 0.675 was selected using predictions from the training folds, before testing on the held-out customers.
-
-| Measure | Default threshold | Training-selected threshold |
+| Metric | Default | Training-selected |
 | --- | ---: | ---: |
-| Negative reviews found | 619 | 554 |
-| Negative reviews missed | 87 | 152 |
-| Positive reviews flagged | 331 | 174 |
-| Reviews flagged for follow-up | 950 | 728 |
-| Negative review precision | 65.16% | 76.10% |
-| Negative review recall | 87.68% | 78.47% |
+| Negative precision | 65.16% | 76.10% |
+| Negative recall | 87.68% | 78.47% |
+| Share of reviews flagged | 15.06% | 11.54% |
 | Macro F1 | 0.855 | 0.872 |
 
-The higher threshold reduces the review workload by 222 records, at the cost of missing another 65 negative reviews. The preferred threshold would depend on the cost of missing a complaint and the available capacity for manual review.
-
-![Precision and recall for negative reviews](docs/results/negative_precision_recall.jpg)
-
-Review length also matters. At the selected threshold, negative review recall is 52.48% for reviews containing 1 to 10 words, compared with 95.15% for reviews over 100 words. Short complaints are therefore an important area for further evaluation.
+At the training-selected threshold, recall is 52.5% for reviews of up to ten words and 95.2% for reviews longer than 100 words. Review length is therefore an important diagnostic when considering manual review safeguards; the comparison does not establish a causal effect.
 
 ## Run the analysis
 
@@ -61,12 +36,21 @@ Review length also matters. At the selected threshold, negative review recall is
 python -m pip install -r requirements-analysis.txt
 python -m unittest -v test_sentiment
 python sentiment.py
+python sentiment_report.py
 ```
 
-The scripts write aggregate metrics and charts to `results/`. The results do not contain individual review text, customer identifiers or learned vocabulary.
+Open `results/report.html` in a browser. The report works offline and offers model comparisons, an interactive threshold explorer, review-length diagnostics and customer-bootstrap confidence intervals. The threshold explorer describes held-out results; it does not select a production operating threshold or classify new text.
 
-## Scope
+The analysis also produces five figures and an aggregate metrics JSON file in `results/`. The [completed evaluation workflow](https://github.com/LeonardLeo/Product-Review-Sentiment-Analysis/actions/runs/47886854872) provides the recorded test and analysis output.
 
-Star ratings are used as sentiment labels, rather than independent human annotations. The experiment covers one product family, so the results describe performance on held-out customers within that family. They do not establish performance on new product families or future reviews. The original file's upstream redistribution terms have not been verified.
+## Data and methodology
 
-[Recorded evaluation and tests](https://github.com/LeonardLeo/Product-Review-Sentiment-Analysis/actions/runs/47883844844)
+The original `Amazon Product Review.txt` is a comma-delimited review table. One- and two-star reviews define negative labels; four- and five-star reviews define positive labels. Three-star reviews are excluded. Only review text is used as model input. Ratings define labels and customer identifiers define the split; existing sentiment fields and product metadata are not model features.
+
+Normalisation decodes HTML entities, removes common formatting tags, masks URLs and email addresses, and preserves negation and punctuation. Conflicting-label duplicate texts are removed, and one instance of each remaining normalised text is retained.
+
+The four candidate models are compared with macro F1 in three training-only customer-group folds. TF-IDF is fitted within each fold. The held-out partition is used for reporting, not model or threshold selection. Confidence intervals use 1,000 bootstrap samples of held-out customer groups and describe uncertainty conditional on the fitted model.
+
+## Limitations
+
+Star ratings are imperfect proxies for sentiment. The supplied data covers one product family, so customer-disjoint results do not establish performance on unrelated products or future reviews. Scores from the class-weighted model are not calibrated probabilities. The upstream source and redistribution terms of the supplied file have not been verified. Generated reports contain aggregate counts and metrics rather than individual reviews, customer identifiers or learned vocabulary.
