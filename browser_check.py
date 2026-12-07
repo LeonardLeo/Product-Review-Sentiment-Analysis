@@ -22,7 +22,13 @@ def check():
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (name,tab)
                 if tab=="cohorts" and name=="mobile":
                     assert page.locator(".cohort-table").evaluate("(t) => t.scrollWidth <= t.clientWidth + 1")
+                    assert not page.locator("#cohort-counts").evaluate("(el) => el.open")
+                    page.locator("#cohort-counts summary").click()
+                    assert page.locator("#lengths td[data-label=Recall]").first.is_visible()
                     assert page.locator("#lengths td[data-label=Recall]").count()==len(triage["review_length"])
+                    page.locator("#cohort-counts summary").click()
+                if tab=="overview":
+                    assert page.locator(".axis div").evaluate("(el) => Math.abs(el.getBoundingClientRect().left - document.querySelector(\".dot-track\").getBoundingClientRect().left) < 2")
                 if tab=="triage":
                     assert page.locator("#tradeoff path").count()==3
                     assert page.locator("#tradeoff circle").count()==3
