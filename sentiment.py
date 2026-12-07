@@ -1,6 +1,9 @@
 """Estimate rating-derived sentiment using review text and customer-disjoint evaluation."""
 from pathlib import Path
 import hashlib,json,re
+from html import unescape
+from sklearn.pipeline import FeatureUnion
+from sklearn.metrics import precision_recall_curve, balanced_accuracy_score
 import numpy as np,pandas as pd
 from sklearn.model_selection import GroupShuffleSplit,GroupKFold
 from sklearn.pipeline import make_pipeline
@@ -17,7 +20,9 @@ SOURCE=ROOT/"Amazon Product Review.txt"
 LABELS=["negative","positive"]
 
 def normalise(value):
-    text=str(value).casefold()
+    text=unescape(str(value)).casefold()
+    text=re.sub(r"<br\s*/?>", " ", text)
+    text=re.sub(r"</?(?:p|div|span|b|i|strong|em)\b[^>]*>", " ", text)
     text=re.sub(r"https?://\S+|www\.\S+"," URL ",text)
     text=re.sub(r"\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b"," EMAIL ",text)
     return " ".join(text.split())
@@ -39,9 +44,11 @@ def prepare(raw):
 
 def models():
     def vec():return TfidfVectorizer(ngram_range=(1,2),min_df=2,max_features=60000,sublinear_tf=True,strip_accents="unicode")
+    def char():return TfidfVectorizer(analyzer="char_wb",ngram_range=(3,5),min_df=3,max_features=45000,sublinear_tf=True)
     return {"majority":make_pipeline(TfidfVectorizer(min_df=1,max_features=100),DummyClassifier(strategy="most_frequent")),
             "naive_bayes":make_pipeline(vec(),MultinomialNB(alpha=.5)),
-            "balanced_logistic":make_pipeline(vec(),LogisticRegression(max_iter=1500,class_weight="balanced",random_state=42))}
+            "balanced_logistic":make_pipeline(vec(),LogisticRegression(max_iter=1500,class_weight="balanced",random_state=42)),
+            "word_character_logistic":make_pipeline(FeatureUnion([("words",vec()),("characters",char())]),LogisticRegression(max_iter=1500,class_weight="balanced",random_state=42))}
 
 def indices(f):
     tr,te=next(GroupShuffleSplit(n_splits=1,test_size=.25,random_state=42).split(f.text,f.label,groups=f.group))
@@ -57,31 +64,52 @@ def run():
     scores={}
     for name in models():
         vals=[]
+        oof=np.full(len(training),np.nan)
         for a,b in folds:
             assert not set(training.group.iloc[a])&set(training.group.iloc[b])
             if training.label.iloc[a].nunique()!=2:raise ValueError("A training fold lacks a class")
             m=models()[name];m.fit(training.text.iloc[a],training.label.iloc[a])
+            oof[b]=m.predict_proba(training.text.iloc[b])[:,list(m.classes_).index("negative")]
             vals.append(float(f1_score(training.label.iloc[b],m.predict(training.text.iloc[b]),labels=LABELS,average="macro",zero_division=0)))
-        scores[name]={"fold_macro_f1":vals,"mean_macro_f1":float(np.mean(vals))}
+        assert np.isfinite(oof).all()
+        thresholds=np.linspace(.10,.90,33)
+        truth=training.label.to_numpy()
+        candidates=[(float(f1_score(truth,np.where(oof>=t,"negative","positive"),labels=LABELS,average="macro",zero_division=0)),float(t)) for t in thresholds]
+        best=max(candidates,key=lambda item:(item[0],-abs(item[1]-.5)))
+        scores[name]={"fold_macro_f1":vals,"mean_macro_f1":float(np.mean(vals)),"training_oof_macro_f1":best[0],"training_oof_threshold":best[1]}
     chosen=max(scores,key=lambda k:scores[k]["mean_macro_f1"])
     results={}
+    curves={}
     for name,m in models().items():
         m.fit(training.text,training.label);pred=m.predict(test.text)
         p=m.predict_proba(test.text)[:,list(m.classes_).index("negative")]
-        results[name]={"accuracy":float(accuracy_score(test.label,pred)),"macro_f1":float(f1_score(test.label,pred,labels=LABELS,average="macro",zero_division=0)),"negative_average_precision":float(average_precision_score(test.label.eq("negative"),p)),"class_report":classification_report(test.label,pred,labels=LABELS,output_dict=True,zero_division=0),"confusion_matrix":confusion_matrix(test.label,pred,labels=LABELS).tolist()}
+        precision,recall,_=precision_recall_curve(test.label.eq("negative"),p)
+        curves[name]=(recall,precision)
+        threshold=scores[name]["training_oof_threshold"]
+        tuned=np.where(p>=threshold,"negative","positive")
+        results[name]={"balanced_accuracy":float(balanced_accuracy_score(test.label,pred)),"threshold_diagnostic":{"threshold":threshold,"macro_f1":float(f1_score(test.label,tuned,labels=LABELS,average="macro",zero_division=0)),"confusion_matrix":confusion_matrix(test.label,tuned,labels=LABELS).tolist()},"accuracy":float(accuracy_score(test.label,pred)),"macro_f1":float(f1_score(test.label,pred,labels=LABELS,average="macro",zero_division=0)),"negative_average_precision":float(average_precision_score(test.label.eq("negative"),p)),"class_report":classification_report(test.label,pred,labels=LABELS,output_dict=True,zero_division=0),"confusion_matrix":confusion_matrix(test.label,pred,labels=LABELS).tolist()}
     report={"data":q,"source_sha256":hashlib.sha256(SOURCE.read_bytes()).hexdigest(),"train_rows":len(training),"test_rows":len(test),"train_customers":int(training.group.nunique()),"test_customers":int(test.group.nunique()),"customer_overlap":0,"training_cv":scores,"selected":chosen,"results":results}
     out=ROOT/"results";out.mkdir(exist_ok=True)
     (out/"metrics.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
-    plt.rcParams.update({"axes.spines.top":False,"axes.spines.right":False})
+    plt.rcParams.update({"axes.spines.top":False,"axes.spines.right":False,"font.family":"DejaVu Sans","axes.titleweight":"normal","figure.facecolor":"#faf8f3","axes.facecolor":"#faf8f3","text.color":"#283043","axes.labelcolor":"#283043"})
     fig,ax=plt.subplots(figsize=(9,4.5),constrained_layout=True)
-    names=list(results);ax.barh([n.replace("_"," ").title() for n in names],[results[n]["macro_f1"] for n in names],color=["#247568" if n==chosen else "#a1afa8" for n in names])
+    names=list(results);ax.barh([n.replace("_"," ").title() for n in names],[results[n]["macro_f1"] for n in names],color=["#344c73" if n==chosen else "#b4bac4" for n in names])
     ax.set(title="Rating-derived sentiment on held-out customers",xlabel="Held-out macro F1",xlim=(0,1))
+    ax.bar_label(ax.containers[0],fmt="%.3f",padding=5,fontsize=10)
     fig.savefig(out/"model_comparison.png",dpi=160);plt.close(fig)
     matrix=np.asarray(results[chosen]["confusion_matrix"])
-    fig,ax=plt.subplots(figsize=(6,5),constrained_layout=True);im=ax.imshow(matrix,cmap="Greens")
+    fig,ax=plt.subplots(figsize=(6,5),constrained_layout=True);im=ax.imshow(matrix,cmap="Blues")
     ax.set_xticks(range(2),LABELS);ax.set_yticks(range(2),LABELS);ax.set(title="Held-out confusion matrix",xlabel="Predicted label",ylabel="Rating-derived label")
     for i in range(2):
-        for j in range(2):ax.text(j,i,str(matrix[i,j]),ha="center",va="center",color="white" if matrix[i,j]>matrix.max()*.5 else "#18392f")
+        for j in range(2):ax.text(j,i,str(matrix[i,j]),ha="center",va="center",color="white" if matrix[i,j]>matrix.max()*.5 else "#283043")
     fig.colorbar(im,ax=ax,label="Review count");fig.savefig(out/"confusion_matrix.png",dpi=160);plt.close(fig)
+    fig,ax=plt.subplots(figsize=(8,5),constrained_layout=True)
+    palette=["#9b8777","#8a97a9","#344c73","#b36b35"]
+    for (name,(recall,precision)),color in zip(curves.items(),palette):
+        ax.plot(recall,precision,label=name.replace("_"," ").title(),color=color,linewidth=2)
+    ax.axhline(float(test.label.eq("negative").mean()),linestyle="--",color="#777777",label="Negative prevalence")
+    ax.set(title="Finding negative reviews",xlabel="Negative review recall",ylabel="Negative review precision",xlim=(0,1),ylim=(0,1.03))
+    ax.legend(loc="lower left",fontsize=9,frameon=False)
+    fig.savefig(out/"negative_precision_recall.png",dpi=160);plt.close(fig)
     print(json.dumps(report,indent=2,allow_nan=False))
 if __name__=="__main__":run()
