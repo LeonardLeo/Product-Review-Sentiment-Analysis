@@ -36,7 +36,7 @@ Changing the threshold from 0.5 to 0.675 reduced the number of flagged reviews f
 
 The report shows precision, recall and workload as the threshold changes. It also includes 95% confidence intervals calculated from 1,000 bootstrap samples of the test customers. The 0.675 threshold was chosen using training data, not the test results.
 
-## Does review length matter?
+## Review length
 
 ![Precision and recall by review length](docs/screenshots/report_desktop_cohorts.jpg)
 
