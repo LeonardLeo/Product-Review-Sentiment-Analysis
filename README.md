@@ -4,6 +4,14 @@ Can review text identify dissatisfied customers without relying on their star ra
 
 The analysis uses 30,846 reviews from the supplied dataset. After removing neutral ratings, blank reviews and duplicated or conflicting texts, 25,228 reviews remain. Entire customer groups are held out from training.
 
+## Report preview
+
+![Model performance overview](docs/screenshots/report_desktop_overview.jpg)
+
+[Complaint triage](docs/screenshots/report_desktop_triage.jpg) · [Review length](docs/screenshots/report_desktop_cohorts.jpg) · [Method and limits](docs/screenshots/report_desktop_method.jpg)
+
+Mobile: [Overview](docs/screenshots/report_mobile_overview.jpg) · [Complaint triage](docs/screenshots/report_mobile_triage.jpg) · [Review length](docs/screenshots/report_mobile_cohorts.jpg) · [Method and limits](docs/screenshots/report_mobile_method.jpg)
+
 ## Results
 
 The word and character TF-IDF logistic regression model led the training cross-validation comparison. On 6,307 held-out reviews, it achieved 93.37% accuracy and a macro F1 of 0.855.
@@ -15,7 +23,11 @@ The word and character TF-IDF logistic regression model led the training cross-v
 | Balanced word logistic regression | 0.845 |
 | Word and character logistic regression | 0.855 |
 
+![Held-out model comparison](docs/results/model_comparison.jpg)
+
 Accuracy alone is insufficient here: the majority baseline achieves 88.81% accuracy without detecting a single negative review.
+
+![Class-normalised confusion matrix](docs/results/confusion_matrix.jpg)
 
 ### Complaint prioritisation
 
@@ -28,7 +40,13 @@ At the default threshold, the selected model detects 619 of 706 negative reviews
 | Share of reviews flagged | 15.06% | 11.54% |
 | Macro F1 | 0.855 | 0.872 |
 
+![Complaint workload and detection trade-off](docs/results/threshold_tradeoff.jpg)
+
 At the training-selected threshold, recall is 52.5% for reviews of up to ten words and 95.2% for reviews longer than 100 words. Review length is therefore an important diagnostic when considering manual review safeguards; the comparison does not establish a causal effect.
+
+![Review-length comparison](docs/results/review_length.jpg)
+
+[Negative-review precision-recall curves](docs/results/negative_precision_recall.jpg)
 
 ## Run the analysis
 
@@ -41,7 +59,7 @@ python sentiment_report.py
 
 Open `results/report.html` in a browser. The report works offline and offers model comparisons, an interactive threshold explorer, review-length diagnostics and customer-bootstrap confidence intervals. The threshold explorer describes held-out results; it does not select a production operating threshold or classify new text.
 
-The analysis also produces five figures and an aggregate metrics JSON file in `results/`. The [completed evaluation workflow](https://github.com/LeonardLeo/Product-Review-Sentiment-Analysis/actions/runs/47886854872) provides the recorded test and analysis output.
+The analysis also produces five figures and an aggregate metrics JSON file in `results/`. The [completed evaluation workflow](https://github.com/LeonardLeo/Product-Review-Sentiment-Analysis/actions/runs/47887947016) passed nine automated tests and desktop and mobile browser checks. The screenshots above were generated during that run.
 
 ## Data and methodology
 
