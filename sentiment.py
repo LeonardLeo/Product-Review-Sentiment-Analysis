@@ -1,6 +1,7 @@
 """Estimate rating-derived sentiment using review text and customer-disjoint evaluation."""
 from pathlib import Path
 import hashlib,json,re
+from triage import triage, bootstrap_triage, length_breakdown
 from html import unescape
 from sklearn.pipeline import FeatureUnion
 from sklearn.metrics import precision_recall_curve, balanced_accuracy_score
@@ -88,6 +89,13 @@ def run():
         threshold=scores[name]["training_oof_threshold"]
         tuned=np.where(p>=threshold,"negative","positive")
         results[name]={"balanced_accuracy":float(balanced_accuracy_score(test.label,pred)),"threshold_diagnostic":{"threshold":threshold,"macro_f1":float(f1_score(test.label,tuned,labels=LABELS,average="macro",zero_division=0)),"confusion_matrix":confusion_matrix(test.label,tuned,labels=LABELS).tolist()},"accuracy":float(accuracy_score(test.label,pred)),"macro_f1":float(f1_score(test.label,pred,labels=LABELS,average="macro",zero_division=0)),"negative_average_precision":float(average_precision_score(test.label.eq("negative"),p)),"class_report":classification_report(test.label,pred,labels=LABELS,output_dict=True,zero_division=0),"confusion_matrix":confusion_matrix(test.label,pred,labels=LABELS).tolist()}
+        if name == chosen:
+            truth = test.label.eq("negative").to_numpy()
+            results[name]["complaint_triage"] = {
+                "default": bootstrap_triage(truth, p, test.group.to_numpy(), .5),
+                "training_selected": bootstrap_triage(truth, p, test.group.to_numpy(), threshold),
+                "threshold_sweep": [triage(truth, p, t) for t in np.linspace(0, 1, 21)],
+                "review_length": length_breakdown(test.text, truth, p, threshold)}
     report={"data":q,"source_sha256":hashlib.sha256(SOURCE.read_bytes()).hexdigest(),"train_rows":len(training),"test_rows":len(test),"train_customers":int(training.group.nunique()),"test_customers":int(test.group.nunique()),"customer_overlap":0,"training_cv":scores,"selected":chosen,"results":results}
     out=ROOT/"results";out.mkdir(exist_ok=True)
     (out/"metrics.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
