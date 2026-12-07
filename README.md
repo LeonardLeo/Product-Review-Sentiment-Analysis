@@ -6,6 +6,8 @@ The analysis uses 30,846 reviews from the supplied dataset. After removing neutr
 
 ## Report preview
 
+The images below show the decision-study design captured in the [completed desktop and mobile validation run](https://github.com/LeonardLeo/Product-Review-Sentiment-Analysis/actions/runs/47899371543).
+
 ![Model performance overview](docs/screenshots/report_desktop_overview.jpg)
 
 [Complaint triage](docs/screenshots/report_desktop_triage.jpg) · [Review length](docs/screenshots/report_desktop_cohorts.jpg) · [Method and limits](docs/screenshots/report_desktop_method.jpg)
@@ -59,7 +61,7 @@ python sentiment_report.py
 
 Open `results/report.html` in a browser. The report works offline and offers model comparisons, an interactive threshold explorer, review-length diagnostics and customer-bootstrap confidence intervals. The threshold explorer describes held-out results; it does not select a production operating threshold or classify new text.
 
-The analysis also produces five figures and an aggregate metrics JSON file in `results/`. The [completed evaluation workflow](https://github.com/LeonardLeo/Product-Review-Sentiment-Analysis/actions/runs/47887947016) passed nine automated tests and desktop and mobile browser checks. The screenshots above were generated during that run.
+The analysis also produces five figures and an aggregate metrics JSON file in `results/`. The [completed evaluation workflow](https://github.com/LeonardLeo/Product-Review-Sentiment-Analysis/actions/runs/47899371543) passed nine automated tests and desktop and mobile browser checks. The screenshots above were generated during that run.
 
 ## Data and methodology
 

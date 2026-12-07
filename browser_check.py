@@ -20,7 +20,12 @@ def check():
                 page.locator(f'[data-tab="{tab}"]').click()
                 assert page.locator(f"#{tab}").is_visible()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (name,tab)
+                if tab=="cohorts" and name=="mobile":
+                    assert page.locator(".cohort-table").evaluate("(t) => t.scrollWidth <= t.clientWidth + 1")
+                    assert page.locator("#lengths td[data-label=Recall]").count()==len(triage["review_length"])
                 if tab=="triage":
+                    assert page.locator("#tradeoff path").count()==3
+                    assert page.locator("#tradeoff circle").count()==3
                     for button,key in [("default","default"),("tuned","training_selected")]:
                         page.locator("#"+button).click()
                         expected=triage[key]["point"]
@@ -30,6 +35,8 @@ def check():
                     page.keyboard.press("End")
                     assert page.locator("#threshold-value").inner_text()=="1.000"
                     assert page.locator("#triage-stats strong").first.inner_text()=="0"
+                    assert page.locator("#tradeoff circle").count()==2
+                    assert page.locator("#bars").inner_text().find("—")>=0
                     page.locator("#tuned").click()
                 page.screenshot(path=str(root/f"report_{name}_{tab}.png"),full_page=True)
             assert not errors, errors
