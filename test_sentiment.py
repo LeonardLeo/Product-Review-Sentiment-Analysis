@@ -20,4 +20,26 @@ class Tests(unittest.TestCase):
     def test_customer_disjoint(self):
         f=pd.DataFrame([{"text":f"review {i} {j}","group":str(i),"label":label} for i in range(20) for j,label in enumerate(["positive","negative"])])
         tr,te=indices(f);self.assertFalse(set(f.group.iloc[tr])&set(f.group.iloc[te]))
+    def test_triage_counts_and_undefined_precision(self):
+        from triage import triage
+        y = [True, True, False, False]
+        s = [.9, .4, .7, .1]
+        r = triage(y, s, .5)
+        self.assertEqual([r[k] for k in ["true_positive","false_positive","false_negative","true_negative"]], [1,1,1,1])
+        self.assertIsNone(triage(y, s, 1)["precision"])
+        with self.assertRaises(ValueError): triage(y, [float("nan")]*4, .5)
+    def test_bootstrap_reproducibility(self):
+        from triage import bootstrap_triage
+        args = ([True,True,False,False],[.9,.4,.7,.1],["a","a","b","c"],.5)
+        a = bootstrap_triage(*args, repeats=100)
+        self.assertEqual(a, bootstrap_triage(*args, repeats=100))
+        self.assertEqual(a["customer_groups"],3)
+        self.assertEqual(a["point"]["flagged"],2)
+        for v in a["intervals"].values():
+            self.assertTrue(0 <= v["lower"] <= v["upper"] <= 1)
+    def test_length_cohorts(self):
+        from triage import length_breakdown
+        r = length_breakdown(["short"]*30+["word "*40]*29,[True]*59,[.9]*59,.5)
+        self.assertEqual(len(r),1)
+        self.assertEqual(r[0]["reviews"],30)
 if __name__=="__main__":unittest.main()
