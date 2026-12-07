@@ -106,18 +106,39 @@ def run():
     ax.bar_label(ax.containers[0],fmt="%.3f",padding=5,fontsize=10)
     fig.savefig(out/"model_comparison.png",dpi=160);plt.close(fig)
     matrix=np.asarray(results[chosen]["confusion_matrix"])
-    fig,ax=plt.subplots(figsize=(6,5),constrained_layout=True);im=ax.imshow(matrix,cmap="Blues")
+    fig,ax=plt.subplots(figsize=(6,5),constrained_layout=True)
+    rates=matrix / matrix.sum(axis=1,keepdims=True)
+    im=ax.imshow(rates,cmap="Blues",vmin=0,vmax=1)
     ax.set_xticks(range(2),LABELS);ax.set_yticks(range(2),LABELS);ax.set(title="Held-out confusion matrix",xlabel="Predicted label",ylabel="Rating-derived label")
     for i in range(2):
-        for j in range(2):ax.text(j,i,str(matrix[i,j]),ha="center",va="center",color="white" if matrix[i,j]>matrix.max()*.5 else "#283043")
-    fig.colorbar(im,ax=ax,label="Review count");fig.savefig(out/"confusion_matrix.png",dpi=160);plt.close(fig)
+        for j in range(2):ax.text(j,i,f"{matrix[i,j]:,}\n{rates[i,j]:.1%}",ha="center",va="center",color="white" if rates[i,j]>.5 else "#283043")
+    fig.colorbar(im,ax=ax,label="Share of actual class");fig.savefig(out/"confusion_matrix.png",dpi=160);plt.close(fig)
     fig,ax=plt.subplots(figsize=(8,5),constrained_layout=True)
     palette=["#9b8777","#8a97a9","#344c73","#b36b35"]
     for (name,(recall,precision)),color in zip(curves.items(),palette):
-        ax.plot(recall,precision,label=name.replace("_"," ").title(),color=color,linewidth=2)
+        if name != "majority":
+            ax.step(recall,precision,where="post",label=name.replace("_"," ").title(),color=color,linewidth=2)
     ax.axhline(float(test.label.eq("negative").mean()),linestyle="--",color="#777777",label="Negative prevalence")
     ax.set(title="Finding negative reviews",xlabel="Negative review recall",ylabel="Negative review precision",xlim=(0,1),ylim=(0,1.03))
-    ax.legend(loc="lower left",fontsize=9,frameon=False)
+    ax.legend(loc="lower left",fontsize=9,frameon=True,facecolor="#faf8f3")
     fig.savefig(out/"negative_precision_recall.png",dpi=160);plt.close(fig)
+    diagnostic=results[chosen]["complaint_triage"]
+    sweep=diagnostic["threshold_sweep"]
+    fig,ax=plt.subplots(figsize=(9,5),constrained_layout=True)
+    for key,label,color in [("precision","Precision","#b36b35"),("recall","Recall","#344c73"),("workload_fraction","Share flagged","#757783")]:
+        ax.plot([r["threshold"] for r in sweep],[np.nan if r[key] is None else r[key] for r in sweep],label=label,color=color,linewidth=2)
+    ax.axvline(diagnostic["training_selected"]["point"]["threshold"],color="#777777",linestyle=":",label="Training-selected threshold")
+    ax.set(title="Complaint triage: detection versus workload",xlabel="Negative class score threshold",ylabel="Share",xlim=(0,1),ylim=(0,1.03))
+    ax.legend(frameon=False,loc="center left")
+    fig.savefig(out/"threshold_tradeoff.png",dpi=160);plt.close(fig)
+    cohorts=diagnostic["review_length"]
+    fig,ax=plt.subplots(figsize=(9,4.5),constrained_layout=True)
+    y=np.arange(len(cohorts))
+    ax.barh(y-.18,[r["recall"] if r["recall"] is not None else np.nan for r in cohorts],height=.32,label="Recall",color="#344c73")
+    ax.barh(y+.18,[r["precision"] if r["precision"] is not None else np.nan for r in cohorts],height=.32,label="Precision",color="#b36b35")
+    ax.set_yticks(y,[f'{r["cohort"]}  (n={r["reviews"]:,})' for r in cohorts]);ax.invert_yaxis()
+    ax.set(title="Complaint detection by review length",xlabel="Share",xlim=(0,1.05))
+    ax.legend(frameon=False,loc="lower right")
+    fig.savefig(out/"review_length.png",dpi=160);plt.close(fig)
     print(json.dumps(report,indent=2,allow_nan=False))
 if __name__=="__main__":run()
