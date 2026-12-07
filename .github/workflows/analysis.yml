@@ -20,6 +20,10 @@ jobs:
       - run: pip install -r requirements-analysis.txt
       - run: python -m unittest -v test_sentiment
       - run: python sentiment.py
+      - run: python sentiment_report.py
+      - run: pip install playwright==1.51.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python browser_check.py
       - run: python review_charts.py
       - uses: actions/upload-artifact@v4
         with:
